@@ -44,8 +44,13 @@ export default function App() {
 
   async function signIn() {
     if (!supabase) { setShowSetup(true); return; }
-    const {error}=await supabase.auth.signInWithOAuth({provider:"google",options:{redirectTo:window.location.origin}});
-    if(error) setNotice(error.message);
+  const { error } = await supabase.auth.signInWithOAuth({
+  provider: "google",
+  options: {
+    redirectTo: window.location.origin + "/ProfitTrack-50/"
+  }
+});
+if (error) setNotice(error.message);
   }
   async function signOut(){ if(supabase) await supabase.auth.signOut(); setUser(null); }
 
