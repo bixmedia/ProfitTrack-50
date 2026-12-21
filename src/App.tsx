@@ -23,7 +23,7 @@ type Run = {
   id: string;
   initialBalance: number;
   currentBalance: number;
-  status: "active" | "completed" | "failed";
+  status: "active" | "completed" | "failed" | "cancelled";
   createdAt: string;
   stages: Stage[];
 };
