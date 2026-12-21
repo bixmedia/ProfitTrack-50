@@ -266,6 +266,36 @@ export default function App() {
     setLoading(false);
   }
 
+    async function cancelEmptyChallenge() {
+    if (!supabase || !user || !activeRun) return;
+
+    if (allTrades > 0) {
+      setNotice("Нельзя отменить испытание, в котором уже есть сделки.");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Отменить пустое испытание с балансом $${money(activeRun.initialBalance)}? История останется сохранённой.`
+    );
+
+    if (!confirmed) return;
+
+    setLoading(true);
+    setNotice("");
+
+    const { error } = await supabase.rpc("cancel_empty_challenge");
+
+    if (error) {
+      setNotice("Не удалось отменить испытание: " + error.message);
+      setLoading(false);
+      return;
+    }
+
+    await loadRuns(user.id);
+    setInitialBalance("");
+    setNotice("Пустое испытание отменено. Теперь можно ввести другой баланс.");
+    setLoading(false);
+    }
   async function startChallenge(e: FormEvent) {
     e.preventDefault();
 
