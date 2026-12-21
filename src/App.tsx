@@ -733,7 +733,7 @@ export default function App() {
               </section>
             )}
 
-            {!activeRun && (
+            {!activeRun && displayedRun.status !== "cancelled" && (
               <section className="game-over">
                 <div className="eyebrow">
                   {displayedRun.status === "completed"
