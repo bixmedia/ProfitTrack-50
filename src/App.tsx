@@ -826,7 +826,8 @@ export default function App() {
                     <small>
                       Статус: {
                         run.status === "active" ? "Активно" :
-                          run.status === "completed" ? "Успешно завершено" :
+                        run.status === "completed" ? "Успешно завершено" :
+                          run.status === "cancelled" ? "Отменено" :
                             "Не пройдено"
                       }
                     </small>
