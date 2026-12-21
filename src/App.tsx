@@ -525,6 +525,21 @@ export default function App() {
           </section>
         )}
 
+                {activeRun && allTrades === 0 && (
+          <section className="settings-panel">
+            <p className="muted">
+              Если начальный баланс указан неверно и сделок ещё нет,
+              вы можете отменить это пустое испытание.
+            </p>
+            <button
+              className="outline-btn"
+              onClick={cancelEmptyChallenge}
+              disabled={loading}
+            >
+              {loading ? "Отмена..." : "Отменить пустое испытание"}
+            </button>
+          </section>
+        )}
         {displayedRun && (
           <>
             <section className="stage-nav">
