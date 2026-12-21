@@ -1,126 +1,837 @@
-import { useEffect, useMemo, useState } from "react";
-import { Activity, ArrowDownRight, ArrowUpRight, BarChart3, Check, ChevronDown, CircleHelp, Crown, LogIn, LogOut, Plus, ShieldCheck, Target, Wallet } from "lucide-react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  Activity, BarChart3, Check, ChevronDown, CircleHelp, Crown,
+  LogIn, LogOut, Plus, ShieldCheck, Target, Wallet
+} from "lucide-react";
 import { isSupabaseConfigured, supabase } from "./supabase";
 
-type Trade = { pnl: number; lot: number };
-type Attempt = { trades: Trade[]; startBalance: number; status: "active" | "failed" | "passed" };
-type Stage = { attempts: Attempt[]; status: "locked" | "active" | "passed" | "failed" };
-const initialStages = (): Stage[] => Array.from({length:5},(_,i)=>({attempts:i===0?[{trades:[],startBalance:1000,status:"active"}]:[],status:i===0?"active":"locked"}));
-const money = (n:number) => n.toLocaleString("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2});
-const pct = (n:number) => `${n>=0?"+":""}${n.toFixed(2)}%`;
+type Trade = { id: string; tradeNo: number; pnl: number; lot: number };
+type Attempt = {
+  id: string;
+  attemptNo: number;
+  trades: Trade[];
+  startBalance: number;
+  status: "active" | "failed" | "passed";
+};
+type Stage = {
+  id: string;
+  stageNo: number;
+  attempts: Attempt[];
+  status: "locked" | "active" | "passed" | "failed";
+};
+type Run = {
+  id: string;
+  initialBalance: number;
+  currentBalance: number;
+  status: "active" | "completed" | "failed";
+  createdAt: string;
+  stages: Stage[];
+};
+
+const money = (n: number) =>
+  n.toLocaleString("ru-RU", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
+
+const stageTitle = ["Старт", "Разгон", "Уверенность", "Мастерство", "Финал"];
+
+function mapRun(row: any): Run {
+  const stages: Stage[] = (row.stage_progress ?? [])
+    .map((s: any) => ({
+      id: s.id,
+      stageNo: Number(s.stage_no),
+      status: s.status,
+      attempts: (s.attempts ?? [])
+        .map((a: any) => ({
+          id: a.id,
+          attemptNo: Number(a.attempt_no),
+          startBalance: Number(a.start_balance),
+          status: a.status,
+          trades: (a.trades ?? [])
+            .map((t: any) => ({
+              id: t.id,
+              tradeNo: Number(t.trade_no),
+              pnl: Number(t.pnl),
+              lot: Number(t.closed_lot)
+            }))
+            .sort((x: Trade, y: Trade) => x.tradeNo - y.tradeNo)
+        }))
+        .sort((x: Attempt, y: Attempt) => x.attemptNo - y.attemptNo)
+    }))
+    .sort((x: Stage, y: Stage) => x.stageNo - y.stageNo);
+
+  return {
+    id: row.id,
+    initialBalance: Number(row.initial_balance),
+    currentBalance: Number(row.current_balance),
+    status: row.status,
+    createdAt: row.created_at,
+    stages
+  };
+}
 
 export default function App() {
-  const [stages,setStages] = useState<Stage[]>(initialStages);
-  const [stageNo,setStageNo] = useState(0);
-  const [balance,setBalance] = useState(1000);
-  const [pnl,setPnl] = useState("");
-  const [lot,setLot] = useState("0.01");
-  const [instrument,setInstrument] = useState("EUR/USD");
-  const [user,setUser] = useState<any>(null);
-  const [showSetup,setShowSetup] = useState(false);
-  const [notice,setNotice] = useState("");
-  const [historyOpen,setHistoryOpen] = useState(false);
+  const [user, setUser] = useState<any>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [runs, setRuns] = useState<Run[]>([]);
+  const [selectedStage, setSelectedStage] = useState(0);
+  const [initialBalance, setInitialBalance] = useState("");
+  const [pnl, setPnl] = useState("");
+  const [lot, setLot] = useState("0.01");
+  const [instrument, setInstrument] = useState("EUR/USD");
+  const [showSetup, setShowSetup] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
 
-  useEffect(()=>{
-    if (!supabase) return;
-    supabase.auth.getSession().then(({data})=>setUser(data.session?.user ?? null));
-    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>setUser(session?.user ?? null));
-    return ()=>subscription.unsubscribe();
-  },[]);
+  const activeRun = runs.find(r => r.status === "active") ?? null;
+  const displayedRun = activeRun ?? runs[0] ?? null;
 
-  const stage = stages[stageNo];
-  const attemptIndex = Math.max(0,stage.attempts.length-1);
-  const attempt = stage.attempts[attemptIndex];
+  const activeStageIndex = activeRun
+    ? Math.max(0, activeRun.stages.findIndex(s => s.status === "active"))
+    : 0;
+
+  const stage = displayedRun?.stages[selectedStage] ?? null;
+  const attempt =
+    stage?.attempts.find(a => a.status === "active") ??
+    stage?.attempts[stage.attempts.length - 1] ??
+    null;
+
   const trades = attempt?.trades ?? [];
-  const net = trades.reduce((s,t)=>s+t.pnl,0);
-  const target = (attempt?.startBalance ?? balance)*0.02;
-  const progress = target>0 ? Math.max(0,Math.min(100,net/target*100)):0;
-  const currentTrade = trades.length+1;
-  const allTrades = stages.reduce((sum,s)=>sum+s.attempts.reduce((a,x)=>a+x.trades.length,0),0);
-  const completedStages = stages.filter(s=>s.status==="passed").length;
-  const gameOver = stages.some(s=>s.status==="failed");
-  const stageBalance = attempt ? attempt.startBalance+net : balance;
-  const history = useMemo(()=>stages.flatMap((s,i)=>s.attempts.flatMap((a,j)=>a.trades.map((t,k)=>({stage:i+1,attempt:j+1,trade:k+1,...t})))),[stages]);
+  const net = trades.reduce((sum, t) => sum + t.pnl, 0);
+  const target = (attempt?.startBalance ?? 0) * 0.02;
+  const progress = target > 0
+    ? Math.max(0, Math.min(100, (net / target) * 100))
+    : 0;
+
+  const currentTrade = trades.length + 1;
+  const canTrade =
+    Boolean(user) &&
+    Boolean(activeRun) &&
+    stage?.status === "active" &&
+    attempt?.status === "active" &&
+    currentTrade <= 50;
+
+  const completedStages =
+    displayedRun?.stages.filter(s => s.status === "passed").length ?? 0;
+
+  const allTrades =
+    displayedRun?.stages.reduce(
+      (sum, s) =>
+        sum + s.attempts.reduce((a, x) => a + x.trades.length, 0),
+      0
+    ) ?? 0;
+
+  const history = useMemo(() => {
+    return runs.flatMap(run =>
+      run.stages.flatMap(s =>
+        s.attempts.flatMap(a =>
+          a.trades.map(t => ({
+            runId: run.id,
+            date: run.createdAt,
+            stage: s.stageNo,
+            attempt: a.attemptNo,
+            trade: t.tradeNo,
+            pnl: t.pnl,
+            lot: t.lot
+          }))
+        )
+      )
+    );
+  }, [runs]);
+
+  async function loadRuns(userId: string) {
+    if (!supabase) return;
+
+    const { data, error } = await supabase
+      .from("challenge_runs")
+      .select(`
+        id,
+        initial_balance,
+        current_balance,
+        status,
+        created_at,
+        stage_progress (
+          id,
+          stage_no,
+          status,
+          attempts (
+            id,
+            attempt_no,
+            start_balance,
+            status,
+            trades (
+              id,
+              trade_no,
+              pnl,
+              closed_lot
+            )
+          )
+        )
+      `)
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      setNotice("Не удалось загрузить историю: " + error.message);
+      return;
+    }
+
+    const mapped = (data ?? []).map(mapRun);
+    setRuns(mapped);
+
+    const current = mapped.find(r => r.status === "active");
+    if (current) {
+      const index = current.stages.findIndex(s => s.status === "active");
+      setSelectedStage(index >= 0 ? index : 0);
+    } else {
+      setSelectedStage(0);
+    }
+  }
+
+  useEffect(() => {
+    if (!supabase) {
+      setAuthReady(true);
+      return;
+    }
+
+    let alive = true;
+
+    supabase.auth.getSession().then(async ({ data, error }) => {
+      if (!alive) return;
+
+      if (error) setNotice(error.message);
+
+      const currentUser = data.session?.user ?? null;
+      setUser(currentUser);
+
+      if (currentUser) {
+        await loadRuns(currentUser.id);
+      }
+
+      if (alive) setAuthReady(true);
+    });
+
+    const { data: { subscription } } =
+      supabase.auth.onAuthStateChange((_event, session) => {
+        const currentUser = session?.user ?? null;
+        setUser(currentUser);
+
+        if (currentUser) {
+          void loadRuns(currentUser.id);
+        } else {
+          setRuns([]);
+          setSelectedStage(0);
+        }
+      });
+
+    return () => {
+      alive = false;
+      subscription.unsubscribe();
+    };
+  }, []);
 
   async function signIn() {
-    if (!supabase) { setShowSetup(true); return; }
-  const { error } = await supabase.auth.signInWithOAuth({
-  provider: "google",
-  options: {
-    redirectTo: window.location.origin + "/ProfitTrack-50/"
-  }
-});
-if (error) setNotice(error.message);
-  }
-  async function signOut(){ if(supabase) await supabase.auth.signOut(); setUser(null); }
-
-  function saveTrade(e:React.FormEvent) {
-    e.preventDefault();
-    const p=Number(pnl.replace(",","."));
-    const l=Number(lot.replace(",","."));
-    if(!Number.isFinite(p)||!Number.isFinite(l)||l<=0){setNotice("Проверьте прибыль/убыток и размер лота.");return;}
-    if(!attempt || attempt.status!=="active" || currentTrade>50) return;
-    const updated=[...stages];
-    const s={...updated[stageNo],attempts:[...updated[stageNo].attempts]};
-    const a={...s.attempts[attemptIndex],trades:[...trades,{pnl:p,lot:l}]};
-    const newNet=net+p;
-    const passed=newNet>=target;
-    const last=currentTrade===50;
-    a.status=passed?"passed":last?"failed":"active";
-    s.attempts[attemptIndex]=a;
-    if(passed){
-      s.status="passed";
-      const nextBalance=attempt.startBalance+newNet;
-      setBalance(nextBalance);
-      if(stageNo<4) updated[stageNo+1]={status:"active",attempts:[{trades:[],startBalance:nextBalance,status:"active"}]};
-    } else if(last && attemptIndex<2){
-      s.attempts.push({trades:[],startBalance:attempt.startBalance+newNet,status:"active"});
-    } else if(last && attemptIndex===2){
-      s.status="failed";
+    if (!supabase) {
+      setNotice("Supabase ещё не настроен. Проверьте настройки проекта.");
+      return;
     }
-    updated[stageNo]=s;
-    setStages(updated);
-    if(passed && stageNo<4){setNotice(`Этап ${stageNo+1} пройден! Следующий этап открыт.`);setStageNo(stageNo+1);}
-    else if(passed){setNotice("Поздравляем! Все 5 этапов пройдены.");}
-    else if(last && attemptIndex<2){setNotice(`Попытка ${attemptIndex+1} завершена. Начинается попытка ${attemptIndex+2}.`);}
-    else if(last){setNotice("ИСПЫТАНИЕ ОКОНЧЕНО. Все этапы закрыты, история сохранена в текущем сеансе.");}
-    else setNotice("Сделка сохранена.");
-    setPnl("");setLot("0.01");
+
+    setLoading(true);
+
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: window.location.origin + "/ProfitTrack-50/"
+      }
+    });
+
+    if (error) {
+      setNotice("Ошибка входа: " + error.message);
+      setLoading(false);
+    }
   }
 
-  const stageTitle=["Старт","Разгон","Уверенность","Мастерство","Финал"];
-  return <div className="app-shell">
-    <header className="topbar">
-      <a className="brand" href="#"><span className="brand-mark"><Activity size={21}/></span><span>PROFIT<span className="gold">TRACK</span><small>50 · ТОРГОВЫЙ ДНЕВНИК</small></span></a>
-      <div className="top-actions"><span className="secure"><ShieldCheck size={15}/> Личный журнал</span>{user?<button className="ghost-btn" onClick={signOut}><LogOut size={16}/> Выйти</button>:<button className="login-btn" onClick={signIn}><LogIn size={16}/> Войти через Google</button>}</div>
-    </header>
-    <main>
-      <section className="welcome"><div><div className="eyebrow">ВАША ТОРГОВАЯ ДИСЦИПЛИНА</div><h1>Путь к <span>результату.</span></h1><p>Пять этапов. До трёх попыток на каждом. Пятьдесят сделок в попытке.</p></div><div className="balance-card"><span>ТЕКУЩИЙ БАЛАНС</span><strong>${money(balance)}</strong><small><Wallet size={14}/> Баланс испытания</small></div></section>
-      <section className="stats-grid">
-        <div className="stat-card"><span>ПРОЙДЕНО ЭТАПОВ</span><strong>{completedStages}<i>/5</i></strong><div className="stat-foot"><Crown size={14}/> Каждый шаг имеет значение</div></div>
-        <div className="stat-card"><span>СДЕЛОК В ИСПЫТАНИИ</span><strong>{allTrades}<i>/750</i></strong><div className="stat-foot"><BarChart3 size={14}/> До 150 сделок на этап</div></div>
-        <div className="stat-card"><span>ЦЕЛЬ ТЕКУЩЕГО ЭТАПА</span><strong>+2.00%</strong><div className="stat-foot"><Target size={14}/> От баланса начала попытки</div></div>
-      </section>
-      <section className="stage-nav"><div className="section-heading"><div><div className="eyebrow">МАРШРУТ ТРЕЙДЕРА</div><h2>Пять этапов</h2></div><span className="stage-count">{completedStages} из 5 завершено</span></div><div className="stage-list">{stageTitle.map((name,i)=><button key={name} onClick={()=>{if(stages[i].status!=="locked"&&stages[i].status!=="failed")setStageNo(i);}} className={`stage-chip ${stageNo===i?"selected":""} ${stages[i].status}`}><span className="stage-num">{stages[i].status==="passed"?<Check size={15}/>:i+1}</span><span>{name}</span><small>{stages[i].status==="passed"?"Пройден":stages[i].status==="locked"?"Закрыт":stages[i].status==="failed"?"Не пройден":"Активен"}</small></button>)}</div></section>
-      {gameOver?<section className="game-over"><div className="eyebrow">ИСПЫТАНИЕ ЗАВЕРШЕНО</div><h2>Все попытки исчерпаны</h2><p>История сделок этого сеанса остаётся доступна ниже. Для нового испытания потребуется отдельный запуск.</p></section>:<section className="workspace">
-        <div className="workspace-head"><div><div className="eyebrow">ЭТАП {stageNo+1} · {stageTitle[stageNo].toUpperCase()}</div><h2>{stageTitle[stageNo]}</h2><p>Попытка {attemptIndex+1} из 3 <span className="dot">•</span> Сделка {Math.min(currentTrade,50)} из 50</p></div><div className="target-badge"><Target size={16}/> Цель этапа: +2%</div></div>
-        <div className="progress-layout">
-          <div className="ring-wrap"><div className="progress-ring" style={{background:`conic-gradient(#c9a45c ${progress*3.6}deg, #26313a 0deg)`}}><div className="ring-inner"><strong>{Math.min(100,Math.round(progress))}%</strong><span>ПРОГРЕСС</span></div></div><div className="ring-caption">Чистый результат попытки</div></div>
-          <div className="progress-details"><div className="detail-row"><span>Начальный баланс попытки</span><strong>${money(attempt?.startBalance??balance)}</strong></div><div className="detail-row"><span>Чистая прибыль / убыток</span><strong className={net>=0?"positive":"negative"}>{net>=0?"+":""}${money(net)}</strong></div><div className="detail-row"><span>Цель в деньгах</span><strong>${money(target)}</strong></div><div className="progress-track"><span style={{width:`${progress}%`}}/></div><small>Прибыль сверх цели засчитывается полностью. Убытки уменьшают общий результат.</small></div>
+  async function signOut() {
+    if (!supabase) return;
+
+    setLoading(true);
+    const { error } = await supabase.auth.signOut();
+
+    if (error) setNotice(error.message);
+
+    setUser(null);
+    setRuns([]);
+    setLoading(false);
+  }
+
+  async function startChallenge(e: FormEvent) {
+    e.preventDefault();
+
+    if (!supabase || !user) {
+      setNotice("Сначала войдите через Google.");
+      return;
+    }
+
+    const amount = Number(initialBalance.replace(",", "."));
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setNotice("Введите корректный начальный баланс больше нуля.");
+      return;
+    }
+
+    if (activeRun) {
+      setNotice("У вас уже есть активное испытание.");
+      return;
+    }
+
+    setLoading(true);
+    setNotice("");
+
+    const { data, error } = await supabase.rpc(
+      "start_new_challenge",
+      { p_initial_balance: amount }
+    );
+
+    if (error) {
+      setNotice("Не удалось начать испытание: " + error.message);
+      setLoading(false);
+      return;
+    }
+
+    await loadRuns(user.id);
+    setSelectedStage(0);
+    setInitialBalance("");
+    setNotice("Новое испытание успешно начато!");
+    setLoading(false);
+  }
+
+  async function saveTrade(e: FormEvent) {
+    e.preventDefault();
+
+    if (!supabase || !user || !activeRun || !attempt || !canTrade) {
+      setNotice("Для записи сделки требуется активное испытание и вход через Google.");
+      return;
+    }
+
+    const p = Number(pnl.replace(",", "."));
+    const l = Number(lot.replace(",", "."));
+
+    if (!Number.isFinite(p) || !Number.isFinite(l) || l <= 0) {
+      setNotice("Проверьте прибыль/убыток и размер лота.");
+      return;
+    }
+
+    if (currentTrade > 50) {
+      setNotice("В этой попытке уже достигнут лимит 50 сделок.");
+      return;
+    }
+
+    setLoading(true);
+    setNotice("");
+
+    const { data, error } = await supabase.rpc(
+      "save_challenge_trade",
+      {
+        p_attempt_id: attempt.id,
+        p_pnl: p,
+        p_closed_lot: l
+      }
+    );
+
+    if (error) {
+      setNotice("Не удалось сохранить сделку: " + error.message);
+      setLoading(false);
+      return;
+    }
+
+    await loadRuns(user.id);
+
+    const result = Array.isArray(data) ? data[0] : data;
+
+    if (result?.run_status === "completed") {
+      setNotice("Поздравляем! Все пять этапов пройдены. История сохранена.");
+    } else if (result?.run_status === "failed") {
+      setNotice("Испытание завершено. Все попытки исчерпаны. История сохранена.");
+    } else if (result?.passed) {
+      setNotice("Этап пройден! Следующий этап открыт.");
+    } else if (result?.next_attempt) {
+      setNotice("Попытка завершена. Начинается следующая попытка.");
+    } else {
+      setNotice("Сделка успешно сохранена.");
+    }
+
+    setPnl("");
+    setLot("0.01");
+    setLoading(false);
+  }
+
+  const hasHistory = history.length > 0;
+
+  return (
+    <div className="app-shell">
+      <header className="topbar">
+        <a className="brand" href="#">
+          <span className="brand-mark"><Activity size={21} /></span>
+          <span>
+            PROFIT<span className="gold">TRACK</span>
+            <small>50 · ТОРГОВЫЙ ДНЕВНИК</small>
+          </span>
+        </a>
+
+        <div className="top-actions">
+          <span className="secure"><ShieldCheck size={15} /> Личный журнал</span>
+          {user ? (
+            <button className="ghost-btn" onClick={signOut} disabled={loading}>
+              <LogOut size={16} /> Выйти
+            </button>
+          ) : (
+            <button className="login-btn" onClick={signIn} disabled={loading}>
+              <LogIn size={16} /> Войти через Google
+            </button>
+          )}
         </div>
-        <div className="tables-title"><div><h3>Журнал сделок</h3><p>Номер сделки синхронизирован в обеих таблицах</p></div><span className="live-dot">АКТИВНЫЙ ЭТАП</span></div>
-        <div className="trade-tables">
-          <div className="trade-table"><div className="table-head"><span>01 / РЕЗУЛЬТАТ</span><strong>Прибыль / убыток</strong></div><div className="cells">{Array.from({length:50},(_,i)=><div key={i} className={`cell ${i<trades.length?"filled":i===trades.length?"current":""} ${i<trades.length?(trades[i].pnl>=0?"win":"loss"):""}`}>{i<trades.length?(trades[i].pnl>=0?"+":"")+money(trades[i].pnl):String(i+1).padStart(2,"0")}</div>)}</div></div>
-          <div className="trade-table"><div className="table-head"><span>02 / ОБЪЁМ</span><strong>Закрытый лот</strong></div><div className="cells">{Array.from({length:50},(_,i)=><div key={i} className={`cell ${i<trades.length?"filled":i===trades.length?"current":""}`}>{i<trades.length?trades[i].lot.toFixed(2):String(i+1).padStart(2,"0")}</div>)}</div></div>
-        </div>
-        <form className="entry-form" onSubmit={saveTrade}><div className="entry-title"><div><div className="eyebrow">НОВАЯ ЗАПИСЬ</div><h3>Сделка №{currentTrade}</h3></div><span>Поля обеих таблиц заполняются вместе</span></div><div className="form-grid"><label>Прибыль / убыток, $<input value={pnl} onChange={e=>setPnl(e.target.value)} placeholder="Например, 12.50" inputMode="decimal" required /></label><label>Фактический закрытый лот<input value={lot} onChange={e=>setLot(e.target.value)} placeholder="0.01" inputMode="decimal" required /></label><button className="save-btn" disabled={currentTrade>50 || !attempt || attempt.status!=="active"}><Plus size={17}/> Сохранить сделку</button></div></form>
-      </section>}
-      <section className="recommendation"><div className="rec-icon"><CircleHelp size={20}/></div><div><strong>Расчёт торговых рекомендаций</strong><p>Подсказки по лоту, Take Profit и Stop Loss появятся после настройки инструмента, валюты счёта, стоимости пункта и допустимого риска. Универсальные значения могут быть неверными.</p></div><button className="outline-btn" onClick={()=>setShowSetup(!showSetup)}>Настроить <ChevronDown size={15}/></button></section>
-      {showSetup&&<section className="settings-panel"><div className="form-grid"><label>Торговый инструмент<select value={instrument} onChange={e=>setInstrument(e.target.value)}><option>EUR/USD</option><option>GBP/USD</option><option>USD/JPY</option><option>XAU/USD</option><option>BTC/USD</option><option>Другой инструмент</option></select></label><label>Риск на сделку<select><option>0,5% от баланса</option><option>1% от баланса</option><option>2% от баланса</option></select></label></div><p className="muted">Выбранный инструмент: {instrument}. Для точного расчёта необходимы спецификации контракта и стоимость пункта у вашего брокера.</p></section>}
-      <section className="history-section"><button className="history-toggle" onClick={()=>setHistoryOpen(!historyOpen)}><span><BarChart3 size={18}/> История текущего сеанса <small>{history.length} записей</small></span><ChevronDown className={historyOpen?"rotate":""}/></button>{historyOpen&&<div className="history-list">{history.length===0?<p className="muted">Пока нет сохранённых сделок.</p>:history.slice().reverse().map((t,i)=><div className="history-row" key={`${t.stage}-${t.attempt}-${t.trade}`}><span>Этап {t.stage} · Попытка {t.attempt} · Сделка {t.trade}</span><strong className={t.pnl>=0?"positive":"negative"}>{t.pnl>=0?"+":""}${money(t.pnl)}</strong><small>{t.lot.toFixed(2)} лота</small></div>)}</div>}</section>
-      {notice&&<div className="toast" role="status">{notice}<button onClick={()=>setNotice("")}>×</button></div>}
-      <footer><span>PROFITTRACK-50</span><span>Торговый журнал · Русская версия</span><span>Демо-режим {isSupabaseConfigured?"· Supabase настроен":"· локальный просмотр"}</span></footer>
-    </main>
-    {!user&&<div className="auth-note"><ShieldCheck size={15}/> Вход через Google станет доступен после подключения Supabase.</div>}
-  </div>;
+      </header>
+
+      <main>
+        <section className="welcome">
+          <div>
+            <div className="eyebrow">ВАША ТОРГОВАЯ ДИСЦИПЛИНА</div>
+            <h1>Путь к <span>результату.</span></h1>
+            <p>Пять этапов. До трёх попыток на каждом. Пятьдесят сделок в попытке.</p>
+          </div>
+          <div className="balance-card">
+            <span>ТЕКУЩИЙ БАЛАНС</span>
+            <strong>${money(displayedRun?.currentBalance ?? 0)}</strong>
+            <small><Wallet size={14} /> Баланс испытания</small>
+          </div>
+        </section>
+
+        {!isSupabaseConfigured && (
+          <section className="settings-panel">
+            <strong>Supabase не подключён.</strong>
+            <p className="muted">
+              Проверьте переменные VITE_SUPABASE_URL и VITE_SUPABASE_ANON_KEY
+              в настройках сборки GitHub.
+            </p>
+          </section>
+        )}
+
+        <section className="stats-grid">
+          <div className="stat-card">
+            <span>ПРОЙДЕНО ЭТАПОВ</span>
+            <strong>{completedStages}<i>/5</i></strong>
+            <div className="stat-foot"><Crown size={14} /> Каждый шаг имеет значение</div>
+          </div>
+          <div className="stat-card">
+            <span>СДЕЛОК В ИСПЫТАНИИ</span>
+            <strong>{allTrades}<i>/750</i></strong>
+            <div className="stat-foot"><BarChart3 size={14} /> До 150 сделок на этап</div>
+          </div>
+          <div className="stat-card">
+            <span>ЦЕЛЬ ТЕКУЩЕГО ЭТАПА</span>
+            <strong>+2.00%</strong>
+            <div className="stat-foot"><Target size={14} /> От баланса начала попытки</div>
+          </div>
+        </section>
+
+        {!authReady && (
+          <section className="settings-panel">
+            <p className="muted">Проверяем авторизацию...</p>
+          </section>
+        )}
+
+        {authReady && !user && (
+          <section className="settings-panel">
+            <div className="eyebrow">ЛИЧНЫЙ КАБИНЕТ</div>
+            <h2>Войдите через Google</h2>
+            <p className="muted">
+              Вход необходим для сохранения сделок и истории испытаний
+              в вашем личном аккаунте.
+            </p>
+            <button className="login-btn" onClick={signIn} disabled={loading}>
+              <LogIn size={16} /> Войти через Google
+            </button>
+          </section>
+        )}
+
+        {user && !activeRun && (
+          <section className="entry-form">
+            <div className="entry-title">
+              <div>
+                <div className="eyebrow">
+                  {runs.length ? "НОВОЕ ИСПЫТАНИЕ" : "НАЧАЛО РАБОТЫ"}
+                </div>
+                <h3>
+                  {runs.length
+                    ? "Начать новое испытание"
+                    : "Введите начальный баланс"}
+                </h3>
+              </div>
+            </div>
+            <p className="muted">
+              Укажите любую положительную сумму. Предыдущие испытания
+              и сделки останутся в истории.
+            </p>
+            <form onSubmit={startChallenge}>
+              <div className="form-grid">
+                <label>
+                  Начальный баланс, $
+                  <input
+                    value={initialBalance}
+                    onChange={e => setInitialBalance(e.target.value)}
+                    placeholder="Например, 200"
+                    inputMode="decimal"
+                    required
+                  />
+                </label>
+                <button className="save-btn" disabled={loading}>
+                  <Plus size={17} />
+                  {loading ? "Запуск..." : "Начать испытание"}
+                </button>
+              </div>
+            </form>
+          </section>
+        )}
+
+        {displayedRun && (
+          <>
+            <section className="stage-nav">
+              <div className="section-heading">
+                <div>
+                  <div className="eyebrow">МАРШРУТ ТРЕЙДЕРА</div>
+                  <h2>Пять этапов</h2>
+                </div>
+                <span className="stage-count">{completedStages} из 5 завершено</span>
+              </div>
+
+              <div className="stage-list">
+                {stageTitle.map((name, i) => {
+                  const s = displayedRun.stages[i];
+                  const status = s?.status ?? "locked";
+
+                  return (
+                    <button
+                      key={name}
+                      onClick={() => {
+                        if (s && status !== "locked") setSelectedStage(i);
+                      }}
+                      className={`stage-chip ${selectedStage === i ? "selected" : ""} ${status}`}
+                    >
+                      <span className="stage-num">
+                        {status === "passed" ? <Check size={15} /> : i + 1}
+                      </span>
+                      <span>{name}</span>
+                      <small>
+                        {status === "passed" ? "Пройден" :
+                          status === "locked" ? "Закрыт" :
+                            status === "failed" ? "Не пройден" : "Активен"}
+                      </small>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            {activeRun && stage && attempt && (
+              <section className="workspace">
+                <div className="workspace-head">
+                  <div>
+                    <div className="eyebrow">
+                      ЭТАП {stage.stageNo} · {stageTitle[stage.stageNo - 1].toUpperCase()}
+                    </div>
+                    <h2>{stageTitle[stage.stageNo - 1]}</h2>
+                    <p>
+                      Попытка {attempt.attemptNo} из 3
+                      <span className="dot"> • </span>
+                      Сделка {Math.min(currentTrade, 50)} из 50
+                    </p>
+                  </div>
+                  <div className="target-badge">
+                    <Target size={16} /> Цель этапа: +2%
+                  </div>
+                </div>
+
+                <div className="progress-layout">
+                  <div className="ring-wrap">
+                    <div
+                      className="progress-ring"
+                      style={{
+                        background: `conic-gradient(#c9a45c ${progress * 3.6}deg, #26313a 0deg)`
+                      }}
+                    >
+                      <div className="ring-inner">
+                        <strong>{Math.min(100, Math.round(progress))}%</strong>
+                        <span>ПРОГРЕСС</span>
+                      </div>
+                    </div>
+                    <div className="ring-caption">Чистый результат попытки</div>
+                  </div>
+
+                  <div className="progress-details">
+                    <div className="detail-row">
+                      <span>Начальный баланс попытки</span>
+                      <strong>${money(attempt.startBalance)}</strong>
+                    </div>
+                    <div className="detail-row">
+                      <span>Чистая прибыль / убыток</span>
+                      <strong className={net >= 0 ? "positive" : "negative"}>
+                        {net >= 0 ? "+" : ""}${money(net)}
+                      </strong>
+                    </div>
+                    <div className="detail-row">
+                      <span>Цель в деньгах</span>
+                      <strong>${money(target)}</strong>
+                    </div>
+                    <div className="progress-track">
+                      <span style={{ width: `${progress}%` }} />
+                    </div>
+                    <small>
+                      Прибыль сверх цели засчитывается полностью.
+                      Убытки уменьшают общий результат.
+                    </small>
+                  </div>
+                </div>
+
+                <div className="tables-title">
+                  <div>
+                    <h3>Журнал сделок</h3>
+                    <p>Номер сделки синхронизирован в обеих таблицах</p>
+                  </div>
+                  <span className="live-dot">
+                    {canTrade ? "АКТИВНЫЙ ЭТАП" : "ПРОСМОТР"}
+                  </span>
+                </div>
+
+                <div className="trade-tables">
+                  <div className="trade-table">
+                    <div className="table-head">
+                      <span>01 / РЕЗУЛЬТАТ</span>
+                      <strong>Прибыль / убыток</strong>
+                    </div>
+                    <div className="cells">
+                      {Array.from({ length: 50 }, (_, i) => {
+                        const trade = trades.find(t => t.tradeNo === i + 1);
+                        return (
+                          <div
+                            key={i}
+                            className={`cell ${trade ? "filled" : i === trades.length ? "current" : ""} ${trade ? (trade.pnl >= 0 ? "win" : "loss") : ""}`}
+                          >
+                            {trade
+                              ? (trade.pnl >= 0 ? "+" : "") + money(trade.pnl)
+                              : String(i + 1).padStart(2, "0")}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="trade-table">
+                    <div className="table-head">
+                      <span>02 / ОБЪЁМ</span>
+                      <strong>Закрытый лот</strong>
+                    </div>
+                    <div className="cells">
+                      {Array.from({ length: 50 }, (_, i) => {
+                        const trade = trades.find(t => t.tradeNo === i + 1);
+                        return (
+                          <div
+                            key={i}
+                            className={`cell ${trade ? "filled" : i === trades.length ? "current" : ""}`}
+                          >
+                            {trade ? trade.lot.toFixed(2) : String(i + 1).padStart(2, "0")}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                {canTrade && (
+                  <form className="entry-form" onSubmit={saveTrade}>
+                    <div className="entry-title">
+                      <div>
+                        <div className="eyebrow">НОВАЯ ЗАПИСЬ</div>
+                        <h3>Сделка №{currentTrade}</h3>
+                      </div>
+                      <span>Поля обеих таблиц заполняются вместе</span>
+                    </div>
+                    <div className="form-grid">
+                      <label>
+                        Прибыль / убыток, $
+                        <input
+                          value={pnl}
+                          onChange={e => setPnl(e.target.value)}
+                          placeholder="Например, 12.50"
+                          inputMode="decimal"
+                          required
+                        />
+                      </label>
+                      <label>
+                        Фактический закрытый лот
+                        <input
+                          value={lot}
+                          onChange={e => setLot(e.target.value)}
+                          placeholder="0.01"
+                          inputMode="decimal"
+                          required
+                        />
+                      </label>
+                      <button className="save-btn" disabled={loading}>
+                        <Plus size={17} />
+                        {loading ? "Сохранение..." : "Сохранить сделку"}
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </section>
+            )}
+
+            {!activeRun && (
+              <section className="game-over">
+                <div className="eyebrow">
+                  {displayedRun.status === "completed"
+                    ? "ИСПЫТАНИЕ ЗАВЕРШЕНО"
+                    : "ИСПЫТАНИЕ ОКОНЧЕНО"}
+                </div>
+                <h2>
+                  {displayedRun.status === "completed"
+                    ? "Все 5 этапов пройдены!"
+                    : "Попытки исчерпаны"}
+                </h2>
+                <p>
+                  Результаты сохранены в Supabase. Вы можете начать новое
+                  испытание, указав другой начальный баланс.
+                </p>
+              </section>
+            )}
+          </>
+        )}
+
+        <section className="recommendation">
+          <div className="rec-icon"><CircleHelp size={20} /></div>
+          <div>
+            <strong>Расчёт торговых рекомендаций</strong>
+            <p>
+              Подсказки по лоту, Take Profit и Stop Loss появятся после
+              настройки инструмента, валюты счёта, стоимости пункта
+              и допустимого риска. Универсальные значения могут быть неверными.
+            </p>
+          </div>
+          <button className="outline-btn" onClick={() => setShowSetup(!showSetup)}>
+            Настроить <ChevronDown size={15} />
+          </button>
+        </section>
+
+        {showSetup && (
+          <section className="settings-panel">
+            <div className="form-grid">
+              <label>
+                Торговый инструмент
+                <select value={instrument} onChange={e => setInstrument(e.target.value)}>
+                  <option>EUR/USD</option>
+                  <option>GBP/USD</option>
+                  <option>USD/JPY</option>
+                  <option>XAU/USD</option>
+                  <option>BTC/USD</option>
+                  <option>Другой инструмент</option>
+                </select>
+              </label>
+              <label>
+                Риск на сделку
+                <select>
+                  <option>0,5% от баланса</option>
+                  <option>1% от баланса</option>
+                  <option>2% от баланса</option>
+                </select>
+              </label>
+            </div>
+            <p className="muted">
+              Выбранный инструмент: {instrument}. Для точного расчёта
+              необходимы спецификации контракта и стоимость пункта у вашего брокера.
+            </p>
+          </section>
+        )}
+
+        <section className="history-section">
+          <button className="history-toggle" onClick={() => setHistoryOpen(!historyOpen)}>
+            <span>
+              <BarChart3 size={18} /> История всех испытаний
+              <small>{history.length} сделок</small>
+            </span>
+            <ChevronDown className={historyOpen ? "rotate" : ""} />
+          </button>
+
+          {historyOpen && (
+            <div className="history-list">
+              {runs.length === 0 ? (
+                <p className="muted">История пока пуста.</p>
+              ) : (
+                runs.map(run => (
+                  <div key={run.id} className="history-run">
+                    <strong>
+                      Испытание · {new Date(run.createdAt).toLocaleDateString("ru-RU")}
+                    </strong>
+                    <span>
+                      Начальный баланс: ${money(run.initialBalance)}
+                      {" · "}
+                      Итоговый баланс: ${money(run.currentBalance)}
+                    </span>
+                    <small>
+                      Статус: {
+                        run.status === "active" ? "Активно" :
+                          run.status === "completed" ? "Успешно завершено" :
+                            "Не пройдено"
+                      }
+                    </small>
+                    {run.stages.map(s => (
+                      <div key={s.id} className="history-row">
+                        <span>
+                          Этап {s.stageNo} · {stageTitle[s.stageNo - 1]}
+                        </span>
+                        <small>
+                          {s.attempts.reduce((n, a) => n + a.trades.length, 0)} сделок
+                        </small>
+                        <strong>
+                          {s.status === "passed" ? "Пройден" :
+                            s.status === "failed" ? "Не пройден" :
+                              s.status === "active" ? "Активен" : "Закрыт"}
+                        </strong>
+                      </div>
+                    ))}
+                  </div>
+                ))
+              )}
+
+              {hasHistory && history.slice().reverse().map((t, i) => (
+                <div className="history-row" key={`${t.runId}-${t.stage}-${t.attempt}-${t.trade}-${i}`}>
+                  <span>
+                    Этап {t.stage} · Попытка {t.attempt} · Сделка {t.trade}
+                  </span>
+                  <strong className={t.pnl >= 0 ? "positive" : "negative"}>
+                    {t.pnl >= 0 ? "+" : ""}${money(t.pnl)}
+                  </strong>
+                  <small>{t.lot.toFixed(2)} лота</small>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {notice && (
+          <div className="toast" role="status">
+            {notice}
+            <button onClick={() => setNotice("")}>×</button>
+          </div>
+        )}
+
+        <footer>
+          <span>PROFITTRACK-50</span>
+          <span>Торговый журнал · Русская версия</span>
+          <span>{user ? "· Supabase подключён" : "Вход через Google"}</span>
+        </footer>
+      </main>
+    </div>
+  );
 }
