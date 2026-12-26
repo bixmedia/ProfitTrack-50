@@ -108,6 +108,15 @@ export default function App() {
   const [notice, setNotice] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [now, setNow] = useState(Date.now());
+
+useEffect(() => {
+  const timer = window.setInterval(() => {
+    setNow(Date.now());
+  }, 1000);
+
+  return () => window.clearInterval(timer);
+}, []);
 
   const activeRun = runs.find(r => r.status === "active") ?? null;
   const displayedRun = activeRun ?? runs[0] ?? null;
