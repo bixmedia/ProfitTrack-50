@@ -153,10 +153,25 @@ const startedText = startedAt
     stage?.attempts[stage.attempts.length - 1] ??
     null;
 
-  const trades = attempt?.trades ?? [];
+    const trades = attempt?.trades ?? [];
+
+  // Чистая прибыль или убыток
   const net = trades.reduce((sum, t) => sum + t.pnl, 0);
+
+  // Цель этапа — 2% от начального баланса попытки
   const target = (attempt?.startBalance ?? 0) * 0.02;
+
+  // Процент выполнения с учётом убытков
   const progress = target > 0
+    ? (net / target) * 100
+    : 0;
+
+  // Точный результат в процентах от баланса попытки
+  const resultPercent = (attempt?.startBalance ?? 0) > 0
+    ? (net / (attempt?.startBalance ?? 1)) * 100
+    : 0;
+
+  const currentTrade = trades.length + 1;
     ? Math.max(0, Math.min(100, (net / target) * 100))
     : 0;
 
