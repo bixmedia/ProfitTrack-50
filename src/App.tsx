@@ -416,6 +416,35 @@ const startedText = startedAt
     setSelectedStage(0);
     setInitialBalance("");
     setNotice("Новое испытание успешно начато!");
+        setLoading(false);
+  }
+
+  async function cancelChallenge() {
+    if (!supabase || !user || !activeRun) {
+      setNotice("Активное испытание не найдено.");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      "Отменить текущее испытание? Все сделки и результаты сохранятся в истории."
+    );
+
+    if (!confirmed) return;
+
+    setLoading(true);
+    setNotice("");
+
+    const { error } = await supabase.rpc("cancel_empty_challenge");
+
+    if (error) {
+      setNotice("Не удалось отменить испытание: " + error.message);
+      setLoading(false);
+      return;
+    }
+
+    await loadRuns(user.id);
+    setSelectedStage(0);
+    setNotice("Испытание отменено. История и сделки сохранены.");
     setLoading(false);
   }
 
