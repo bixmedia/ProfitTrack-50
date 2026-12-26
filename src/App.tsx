@@ -59,6 +59,22 @@ function getStageTitle(stageNo: number, totalStages: number) {
 
   return stageGroups[Math.floor((stageNo - 1) / 5)] ?? `Этап ${stageNo}`;
 }
+function getPassedStagePercent(stage: Stage): number | null {
+  const passedAttempt = stage.attempts.find(
+    attempt => attempt.status === "passed"
+  );
+
+  if (!passedAttempt || passedAttempt.startBalance <= 0) {
+    return null;
+  }
+
+  const net = passedAttempt.trades.reduce(
+    (sum, trade) => sum + trade.pnl,
+    0
+  );
+
+  return (net / passedAttempt.startBalance) * 100;
+}
 
 function mapRun(row: any): Run {
   const stages: Stage[] = (row.stage_progress ?? [])
