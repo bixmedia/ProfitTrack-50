@@ -436,7 +436,7 @@ const startedText = startedAt
     const result = Array.isArray(data) ? data[0] : data;
 
     if (result?.run_status === "completed") {
-      setNotice("Поздравляем! Все пять этапов пройдены. История сохранена.");
+      setNotice("Поздравляем! Все 35 этапов пройдены. История сохранена.");
     } else if (result?.run_status === "failed") {
       setNotice("Испытание завершено. Все попытки исчерпаны. История сохранена.");
     } else if (result?.passed) {
