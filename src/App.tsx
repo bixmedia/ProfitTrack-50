@@ -695,9 +695,9 @@ const startedText = startedAt
                 <div className="workspace-head">
                   <div>
                     <div className="eyebrow">
-                      ЭТАП {stage.stageNo} · {stageTitle[stage.stageNo - 1].toUpperCase()}
+                      ЭТАП {stage.stageNo} · {getStageTitle(stage.stageNo, displayedRun.stages.length).toUpperCase()}
                     </div>
-                    <h2>{stageTitle[stage.stageNo - 1]}</h2>
+                    <h2>{getStageTitle(stage.stageNo, displayedRun.stages.length)}</h2>
                     <p>
                       Попытка {attempt.attemptNo} из 3
                       <span className="dot"> • </span>
