@@ -34,7 +34,31 @@ const money = (n: number) =>
     maximumFractionDigits: 2
   });
 
-const stageTitle = ["Старт", "Разгон", "Уверенность", "Мастерство", "Финал"];
+const oldStageTitles = [
+  "Старт",
+  "Разгон",
+  "Уверенность",
+  "Мастерство",
+  "Финал"
+];
+
+const stageGroups = [
+  "Беляши",
+  "Маршрутка",
+  "Стройка",
+  "Зарплата",
+  "Путешествия",
+  "Бизнес",
+  "Победа"
+];
+
+function getStageTitle(stageNo: number, totalStages: number) {
+  if (totalStages === 5) {
+    return oldStageTitles[stageNo - 1] ?? `Этап ${stageNo}`;
+  }
+
+  return stageGroups[Math.floor((stageNo - 1) / 5)] ?? `Этап ${stageNo}`;
+}
 
 function mapRun(row: any): Run {
   const stages: Stage[] = (row.stage_progress ?? [])
