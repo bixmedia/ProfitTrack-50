@@ -172,10 +172,6 @@ const startedText = startedAt
     : 0;
 
   const currentTrade = trades.length + 1;
-    ? Math.max(0, Math.min(100, (net / target) * 100))
-    : 0;
-
-  const currentTrade = trades.length + 1;
   const canTrade =
     Boolean(user) &&
     Boolean(activeRun) &&
