@@ -945,7 +945,7 @@ const startedText = startedAt
                     {run.stages.map(s => (
                       <div key={s.id} className="history-row">
                         <span>
-                          Этап {s.stageNo} · {stageTitle[s.stageNo - 1]}
+                          Этап {s.stageNo} · {getStageTitle(s.stageNo, run.stages.length)}
                         </span>
                         <small>
                           {s.attempts.reduce((n, a) => n + a.trades.length, 0)} сделок
