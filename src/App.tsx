@@ -677,8 +677,21 @@ const startedText = startedAt
             className={`stage-chip ${selectedStage === i ? "selected" : ""} ${status}`}
           >
             <span className="stage-num">
-              {status === "passed" ? <Check size={15} /> : i + 1}
-            </span>
+  {status === "passed" ? (
+    <>
+      <Check size={15} />
+      {(() => {
+        const percent = getPassedStagePercent(s);
+        return percent !== null
+          ? `+${percent.toLocaleString("ru-RU", {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2
+            })}%`
+          : "";
+      })()}
+    </>
+  ) : i + 1}
+</span>
             <span>{getStageTitle(s.stageNo, 5)}</span>
             <small>
               {status === "passed"
