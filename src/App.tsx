@@ -681,9 +681,19 @@ const startedText = startedAt
             </span>
             <span>{getStageTitle(s.stageNo, 5)}</span>
             <small>
-              {status === "passed" ? "Пройден" :
-                status === "locked" ? "Закрыт" :
-                  status === "failed" ? "Не пройден" : "Активен"}
+              {status === "passed"
+  ? (() => {
+      const percent = getPassedStagePercent(s);
+      return percent !== null
+        ? `Пройден · ${percent >= 0 ? "+" : ""}${percent.toLocaleString("ru-RU", {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+          })}%`
+        : "Пройден";
+    })()
+  : status === "locked" ? "Закрыт"
+  : status === "failed" ? "Не пройден"
+  : "Активен"}
             </small>
           </button>
         );
