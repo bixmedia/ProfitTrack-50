@@ -753,7 +753,7 @@ const startedText = startedAt
                     <div
                       className="progress-ring"
                       style={{
-                        background: `conic-gradient(#c9a45c ${progress * 3.6}deg, #26313a 0deg)`
+                        background: `conic-gradient(#c9a45c ${Math.max(0, Math.min(360, progress * 3.6))}deg, #26313a 0deg)`
                       }}
                     >
                       <div className="ring-inner">
