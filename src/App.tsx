@@ -746,13 +746,36 @@ const startedText = startedAt
                     disabled={!s || status === "locked"}
                   >
                     <span className="stage-num">
-                      {status === "passed" ? <Check size={15} /> : stageNo}
+                      {status === "passed" ? (
+                        <>
+                          <Check size={15} />
+                          {(() => {
+                            const percent = getPassedStagePercent(s);
+                            return percent !== null
+                              ? `${percent >= 0 ? "+" : ""}${percent.toLocaleString("ru-RU", {
+                                  minimumFractionDigits: 2,
+                                  maximumFractionDigits: 2
+                                })}%`
+                              : "";
+                          })()}
+                        </>
+                      ) : stageNo}
                     </span>
                     <span>Этап {stageNo}</span>
                     <small>
-                      {status === "passed" ? "Пройден" :
-                        status === "locked" ? "Закрыт" :
-                          status === "failed" ? "Не пройден" : "Активен"}
+                      {status === "passed"
+                        ? (() => {
+                            const percent = getPassedStagePercent(s);
+                            return percent !== null
+                              ? `Пройден · ${percent >= 0 ? "+" : ""}${percent.toLocaleString("ru-RU", {
+                                  minimumFractionDigits: 2,
+                                  maximumFractionDigits: 2
+                                })}%`
+                              : "Пройден";
+                          })()
+                        : status === "locked" ? "Закрыт"
+                        : status === "failed" ? "Не пройден"
+                        : "Активен"}
                     </small>
                   </button>
                 );
