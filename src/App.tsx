@@ -506,12 +506,12 @@ const startedText = startedAt
         <section className="stats-grid">
           <div className="stat-card">
             <span>ПРОЙДЕНО ЭТАПОВ</span>
-            <strong>{completedStages}<i>/5</i></strong>
+            <strong>{completedStages}<i>/35</i></strong>
             <div className="stat-foot"><Crown size={14} /> Каждый шаг имеет значение</div>
           </div>
           <div className="stat-card">
             <span>СДЕЛОК В ИСПЫТАНИИ</span>
-            <strong>{allTrades}<i>/750</i></strong>
+            <strong>{allTrades}<i>/5250</i></strong>
             <div className="stat-foot"><BarChart3 size={14} /> До 150 сделок на этап</div>
           </div>
           <div className="stat-card">
