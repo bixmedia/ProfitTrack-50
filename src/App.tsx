@@ -126,8 +126,8 @@ useEffect(() => {
     : 0;
 
   const stage = displayedRun?.stages[selectedStage] ?? null;
-  const startedAt = displayedRun
-  ? new Date(displayedRun.createdAt)
+  const startedAt = activeRun
+  ? new Date(activeRun.createdAt)
   : null;
 
 const elapsedSeconds = startedAt
