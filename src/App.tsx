@@ -126,6 +126,28 @@ useEffect(() => {
     : 0;
 
   const stage = displayedRun?.stages[selectedStage] ?? null;
+  const startedAt = displayedRun
+  ? new Date(displayedRun.createdAt)
+  : null;
+
+const elapsedSeconds = startedAt
+  ? Math.max(0, Math.floor((now - startedAt.getTime()) / 1000))
+  : 0;
+
+const elapsedDays = Math.floor(elapsedSeconds / 86400);
+const elapsedHours = Math.floor((elapsedSeconds % 86400) / 3600);
+const elapsedMinutes = Math.floor((elapsedSeconds % 3600) / 60);
+const elapsedRemainingSeconds = elapsedSeconds % 60;
+
+const clockText = new Date(now).toLocaleTimeString("ru-RU", {
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit"
+});
+
+const startedText = startedAt
+  ? startedAt.toLocaleString("ru-RU")
+  : "";
   const attempt =
     stage?.attempts.find(a => a.status === "active") ??
     stage?.attempts[stage.attempts.length - 1] ??
