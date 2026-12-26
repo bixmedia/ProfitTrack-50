@@ -830,8 +830,19 @@ const startedText = startedAt
                       Сделка {Math.min(currentTrade, 50)} из 50
                     </p>
                   </div>
-                  <div className="target-badge">
-                    <Target size={16} /> Цель этапа: +2%
+                    <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
+                    <div className="target-badge">
+                      <Target size={16} /> Цель этапа: +2%
+                    </div>
+
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={cancelChallenge}
+                      disabled={loading}
+                    >
+                      Отменить испытание
+                    </button>
                   </div>
                 </div>
 
