@@ -690,6 +690,7 @@ const startedText = startedAt
     </div>
   )}
 </section>
+            {activeRun && stage && attempt && (
               <section className="workspace">
                 <div className="workspace-head">
                   <div>
