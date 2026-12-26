@@ -797,7 +797,7 @@ const startedText = startedAt
                 </div>
                 <h2>
                   {displayedRun.status === "completed"
-                    ? "Все 5 этапов пройдены!"
+                    ? "Все 35 этапов пройдены!"
                     : "Попытки исчерпаны"}
                 </h2>
                 <p>
