@@ -757,7 +757,7 @@ const startedText = startedAt
                       }}
                     >
                       <div className="ring-inner">
-                        <strong>{Math.min(100, Math.round(progress))}%</strong>
+                        <strong>{resultPercent >= 0 ? "+" : ""}{resultPercent.toFixed(2)}%</strong>
                         <span>ПРОГРЕСС</span>
                       </div>
                     </div>
