@@ -492,6 +492,30 @@ const startedText = startedAt
             <small><Wallet size={14} /> Баланс испытания</small>
           </div>
         </section>
+        <section className="time-panel">
+          <div>
+            <span>ТЕКУЩЕЕ ВРЕМЯ</span>
+            <strong>{clockText}</strong>
+          </div>
+
+          {activeRun && (
+            <>
+              <div>
+                <span>НАЧАЛО ИСПЫТАНИЯ</span>
+                <strong>
+                  {new Date(activeRun.createdAt).toLocaleString("ru-RU")}
+                </strong>
+              </div>
+
+              <div>
+                <span>ПРОШЛО ВРЕМЕНИ</span>
+                <strong>
+                  {elapsedDays} дн. {elapsedHours} ч. {elapsedMinutes} мин. {elapsedRemainingSeconds} сек.
+                </strong>
+              </div>
+            </>
+          )}
+        </section>
 
         {!isSupabaseConfigured && (
           <section className="settings-panel">
