@@ -598,43 +598,98 @@ const startedText = startedAt
         {displayedRun && (
           <>
             <section className="stage-nav">
-              <div className="section-heading">
-                <div>
-                  <div className="eyebrow">МАРШРУТ ТРЕЙДЕРА</div>
-                  <h2>Пять этапов</h2>
-                </div>
-                <span className="stage-count">{completedStages} из 5 завершено</span>
-              </div>
+  <div className="section-heading">
+    <div>
+      <div className="eyebrow">МАРШРУТ ТРЕЙДЕРА</div>
+      <h2>
+        {displayedRun.stages.length === 35
+          ? "35 этапов · 7 групп"
+          : "Историческое испытание · 5 этапов"}
+      </h2>
+    </div>
+    <span className="stage-count">
+      {completedStages} из {displayedRun.stages.length} завершено
+    </span>
+  </div>
 
-              <div className="stage-list">
-                {stageTitle.map((name, i) => {
-                  const s = displayedRun.stages[i];
-                  const status = s?.status ?? "locked";
+  {displayedRun.stages.length === 5 ? (
+    <div className="stage-list">
+      {displayedRun.stages.map((s, i) => {
+        const status = s.status;
 
-                  return (
-                    <button
-                      key={name}
-                      onClick={() => {
-                        if (s && status !== "locked") setSelectedStage(i);
-                      }}
-                      className={`stage-chip ${selectedStage === i ? "selected" : ""} ${status}`}
-                    >
-                      <span className="stage-num">
-                        {status === "passed" ? <Check size={15} /> : i + 1}
-                      </span>
-                      <span>{name}</span>
-                      <small>
-                        {status === "passed" ? "Пройден" :
-                          status === "locked" ? "Закрыт" :
-                            status === "failed" ? "Не пройден" : "Активен"}
-                      </small>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
+        return (
+          <button
+            key={s.id}
+            onClick={() => {
+              if (status !== "locked") setSelectedStage(i);
+            }}
+            className={`stage-chip ${selectedStage === i ? "selected" : ""} ${status}`}
+          >
+            <span className="stage-num">
+              {status === "passed" ? <Check size={15} /> : i + 1}
+            </span>
+            <span>{getStageTitle(s.stageNo, 5)}</span>
+            <small>
+              {status === "passed" ? "Пройден" :
+                status === "locked" ? "Закрыт" :
+                  status === "failed" ? "Не пройден" : "Активен"}
+            </small>
+          </button>
+        );
+      })}
+    </div>
+  ) : (
+    <div className="stage-groups">
+      {stageGroups.map((groupName, groupIndex) => {
+        const firstStage = groupIndex * 5 + 1;
+        const lastStage = firstStage + 4;
 
-            {activeRun && stage && attempt && (
+        return (
+          <div className="stage-group" key={groupName}>
+            <div className="stage-group-heading">
+              <strong>{groupName}</strong>
+              <small>
+                ЭТАПЫ {firstStage}–{lastStage}
+              </small>
+            </div>
+
+            <div className="stage-list">
+              {Array.from({ length: 5 }, (_, offset) => {
+                const stageNo = firstStage + offset;
+                const index = stageNo - 1;
+                const s = displayedRun.stages[index];
+                const status = s?.status ?? "locked";
+
+                return (
+                  <button
+                    key={stageNo}
+                    onClick={() => {
+                      if (s && status !== "locked") {
+                        setSelectedStage(index);
+                      }
+                    }}
+                    className={`stage-chip ${selectedStage === index ? "selected" : ""} ${status}`}
+                    disabled={!s || status === "locked"}
+                  >
+                    <span className="stage-num">
+                      {status === "passed" ? <Check size={15} /> : stageNo}
+                    </span>
+                    <span>Этап {stageNo}</span>
+                    <small>
+                      {status === "passed" ? "Пройден" :
+                        status === "locked" ? "Закрыт" :
+                          status === "failed" ? "Не пройден" : "Активен"}
+                    </small>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  )}
+</section>
               <section className="workspace">
                 <div className="workspace-head">
                   <div>
